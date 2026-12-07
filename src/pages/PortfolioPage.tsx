@@ -7,15 +7,10 @@ import { SERIES, seriesColor } from '../lib/chart';
 import { usePeriod } from '../lib/period';
 import { Card, EmptyState, ErrorState, Skeleton } from '../components/ui/Card';
 import { Panel } from '../components/ui/Panel';
-import { FigureTile, headline } from '../components/ui/FigureTile';
+import { IconTile } from '../components/ui/IconTile';
 import { DonutChart } from '../components/charts/DonutChart';
-import { CompositionBar, CompositionLegend } from '../components/charts/CompositionBar';
 
 export const PORTFOLIO_PAGE_KEY = 'portfolio';
-
-const ACTIVE = 'Active';
-const REST = 'Not active';
-const LEGEND = [ACTIVE, REST];
 
 /** A breakdown, found by the exact axes it is cut along. */
 function breakdown(metric: MetricSummary | undefined, dimensions: string[]) {
@@ -62,7 +57,6 @@ export function PortfolioPage() {
 
   const view = useMemo(() => {
     const companies = byKey.get('enterprises_total');
-    const promised = byKey.get('investment_promised');
     const disbursed = byKey.get('amount_invested');
 
     const total = companies?.total ?? 0;
@@ -80,21 +74,10 @@ export function PortfolioPage() {
       activeNames,
       femaleNames,
       activeSet: new Set(activeNames),
-      funding: [
-        {
-          name: 'Investment promised',
-          unit: promised,
-          whole: promised?.total ?? 0,
-          part: valueOf(promised, 'venture_status', 'active'),
-        },
-        {
-          name: 'Funding disbursed',
-          unit: disbursed,
-          whole: disbursed?.total ?? 0,
-          part: valueOf(disbursed, 'venture_status', 'active'),
-        },
-        { name: 'Portfolio companies', unit: companies, whole: total, part: active },
-      ].filter((row) => row.whole > 0),
+      // Disbursed since inception, shown as a card beside the counts.
+      disbursed: disbursed && disbursed.total !== null && disbursed.total > 0
+        ? (disbursed as MetricSummary & { total: number })
+        : null,
     };
   }, [byKey, labels]);
 
@@ -102,8 +85,8 @@ export function PortfolioPage() {
     return (
       <div className="space-y-8">
         <Skeleton className="h-12 w-96" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-28" />
           ))}
         </div>
@@ -140,84 +123,37 @@ export function PortfolioPage() {
         </Card>
       ) : (
         <>
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <FigureTile
+          <section className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
+            <IconTile
               label="Total portfolio companies"
-              value={view.total}
+              display={formatValue(view.total, 'count')}
               colour={SERIES[0]}
-              exact={String(view.total)}
+              icon="enterprises_total"
+              footer="Since inception"
             />
-            <FigureTile label="Active companies" value={view.active} colour={SERIES[1]} exact={String(view.active)} />
-            <FigureTile
+            <IconTile
+              label="Active companies"
+              display={formatValue(view.active, 'count')}
+              colour={SERIES[1]}
+              icon="active_companies"
+              footer="Currently operating"
+            />
+            <IconTile
               label="Female-led businesses"
-              value={view.femaleLed}
+              display={formatValue(view.femaleLed, 'count')}
               colour={SERIES[4]}
-              exact={String(view.femaleLed)}
+              icon="female_led"
+              footer={`Of ${formatValue(view.total, 'count')} in the portfolio`}
             />
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-label-caps uppercase text-on-surface-muted">Funding overview</h2>
-
-            <Panel
-                title="The whole portfolio, and the active part of it"
-                subtitle="Bar length is the figure since inception; the darker share is what sits with companies still active"
-                table={{
-                  columns: [
-                    { key: 'name', label: 'Measure' },
-                    { key: 'whole', label: 'Since inception', align: 'right' },
-                    { key: 'part', label: 'Active companies', align: 'right' },
-                  ],
-                  rows: view.funding.map((row) => ({
-                    name: row.name,
-                    whole: formatValue(row.whole, row.unit ?? 'count'),
-                    part: formatValue(row.part, row.unit ?? 'count'),
-                  })),
-                }}
-              >
-                <div className="flex flex-col gap-4">
-                  {/*
-                    Each measure is scaled against its own figure rather than
-                    against the tallest of the three: ninety-eight companies and
-                    seven million dollars are not lengths that can be compared,
-                    and drawn to one scale the company row would vanish.
-                  */}
-                  {view.funding.map((row) => (
-                    <div key={row.name}>
-                      <div className="mb-1 flex items-baseline justify-between gap-3">
-                        <span className="text-body-text font-medium text-on-surface">{row.name}</span>
-                        <span className="text-secondary-text text-on-surface-variant">
-                          <span className="font-medium text-on-surface">
-                            {formatValue(row.part, row.unit ?? 'count')}
-                          </span>{' '}
-                          of {formatValue(row.whole, row.unit ?? 'count')}
-                        </span>
-                      </div>
-                      <CompositionBar
-                        rows={[
-                          {
-                            name: row.name,
-                            total: row.whole,
-                            segments: [
-                              { label: ACTIVE, value: row.part, share: row.part / row.whole },
-                              {
-                                label: REST,
-                                value: row.whole - row.part,
-                                share: (row.whole - row.part) / row.whole,
-                              },
-                            ],
-                          },
-                        ]}
-                        legend={LEGEND}
-                        unit={row.unit ?? 'count'}
-                      />
-                    </div>
-                  ))}
-
-                  <CompositionLegend legend={LEGEND} />
-                </div>
-              </Panel>
-
+            {view.disbursed ? (
+              <IconTile
+                label="Funding disbursed"
+                display={formatValue(view.disbursed.total, view.disbursed)}
+                colour={SERIES[2]}
+                icon="amount_invested"
+                footer="Since inception"
+              />
+            ) : null}
           </section>
 
           <section className="space-y-3">
@@ -240,14 +176,6 @@ export function PortfolioPage() {
                 share={{ part: view.active, whole: view.total, partLabel: 'Active' }}
               />
             </div>
-
-            <RosterPanel
-              title="Full portfolio — businesses from inception"
-              subtitle={`The ${view.active} companies still operating, of ${view.total} funded since inception`}
-              names={view.activeNames}
-              colour={seriesColor(0)}
-              columns
-            />
           </section>
         </>
       )}
@@ -305,8 +233,8 @@ function RosterPanel({
             <DonutChart
               compact
               slices={[
-                { name: share.partLabel, value: share.part, slot: 0 },
-                { name: 'Rest of portfolio', value: Math.max(share.whole - share.part, 0), slot: 4 },
+                { name: share.partLabel, value: share.part, slot: 0, color: colour },
+                { name: 'Rest of portfolio', value: Math.max(share.whole - share.part, 0), slot: 1, color: '#e5e7eb' },
               ]}
               centerLabel="of portfolio"
             />

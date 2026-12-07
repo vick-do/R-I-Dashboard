@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useDimensions, useMetricByYear, useProgramSummary } from '../hooks/useData';
 import { errorMessage, isApiError, type Dimension, type MetricSummary } from '../lib/api';
@@ -20,6 +20,7 @@ import { TrendLine } from '../components/charts/TrendLine';
 import { PairedBars, type PairedRow } from '../components/charts/PairedBars';
 import { RecordFigureDialog } from '../components/entry/RecordFigureDialog';
 import { RecordGrowCohortDialog } from '../components/entry/RecordGrowCohortDialog';
+import { TileIcon, tileColour } from '../components/ui/TileIcon';
 
 const CATEGORY_LABELS: Record<string, string> = {
   people: 'People',
@@ -59,10 +60,12 @@ export function ProgramPage() {
    * other, sitting above a chart that has already done the subtraction, is the
    * same pair of numbers printed twice.
    */
-  const carded = useMemo(
-    () => (confidence ? metrics.filter((m) => !CONFIDENCE_KEYS.includes(m.key)) : metrics),
-    [metrics, confidence]
-  );
+  const carded = useMemo(() => {
+    const hidden = HIDDEN_CARDS[pageKey ?? ''] ?? [];
+    return metrics.filter(
+      (m) => !hidden.includes(m.key) && !(confidence && CONFIDENCE_KEYS.includes(m.key))
+    );
+  }, [metrics, confidence, pageKey]);
 
   // Reset when the programme or period changes, so the selection can never
   // point at a metric that is no longer present.
@@ -72,7 +75,7 @@ export function ProgramPage() {
       return;
     }
     if (selectedKey && carded.some((m) => m.key === selectedKey)) return;
-    const lead = carded.find((m) => detailCount(m) > 0) ?? carded[0];
+    const lead = carded.find((m) => detailCount(m, pageKey) > 0) ?? carded[0];
     setSelectedKey(lead.key);
     // Every page opens showing everything it reports, and the category filter
     // is there to narrow it. Opening narrowed hid the figures that were the
@@ -187,7 +190,7 @@ export function ProgramPage() {
                     setCategory(next);
                     // Keep the charts below in step with what is on screen.
                     const inGroup = carded.filter((m) => next === 'all' || (m.category ?? 'other') === next);
-                    const lead = inGroup.find((m) => detailCount(m) > 0) ?? inGroup[0];
+                    const lead = inGroup.find((m) => detailCount(m, pageKey) > 0) ?? inGroup[0];
                     if (lead) setSelectedKey(lead.key);
                   }}
                   options={[
@@ -203,18 +206,27 @@ export function ProgramPage() {
             </div>
 
             <div role="tablist" aria-label="Figures" className="grid grid-cols-2 gap-card-gap sm:grid-cols-3 xl:grid-cols-5">
-              {visible.map((metric) => (
+              {visible.map((metric, i) => (
                 <MetricCard
                   key={metric.key}
                   metric={metric}
+                  slot={i}
                   labels={labels}
                   selected={metric.key === selectedKey}
-                  hasDetail={detailCount(metric) > 0}
+                  hasDetail={detailCount(metric, pageKey) > 0}
+                  showLink={!pageKey?.startsWith('ai-startup-lab')}
                   onSelect={() => setSelectedKey(metric.key)}
                 />
               ))}
+              {category === 'all' || !category
+                ? (EXTRA_CARDS[pageKey ?? ''] ?? []).map((card, i) => (
+                    <StaticCard key={card.label} card={card} slot={visible.length + i} />
+                  ))
+                : null}
             </div>
           </section>
+
+          <ExtraPanels pageKey={pageKey} />
 
           {confidence ? <ConfidencePanel pair={confidence} labels={labels} /> : null}
 
@@ -245,8 +257,19 @@ export function ProgramPage() {
   );
 }
 
-function detailCount(metric: MetricSummary) {
-  return metric.breakdowns.length + (metric.trend?.rows.length ? 1 : 0);
+/** "Over time" charts a page leaves out, keyed by page then metric. */
+const HIDDEN_TRENDS: Record<string, string[]> = {
+  'ai-startup-lab': ['satisfaction_general'],
+  'ai-startup-lab-2026': ['satisfaction_general'],
+};
+
+function showsTrend(metric: MetricSummary, pageKey: string | undefined) {
+  if ((HIDDEN_TRENDS[pageKey ?? ''] ?? []).includes(metric.key)) return false;
+  return Boolean(metric.trend && metric.trend.rows.length > 0);
+}
+
+function detailCount(metric: MetricSummary, pageKey?: string) {
+  return metric.breakdowns.length + (showsTrend(metric, pageKey) ? 1 : 0);
 }
 
 const CONFIDENCE_BEFORE = 'skill_confidence_before';
@@ -341,19 +364,158 @@ function ConfidencePanel({ pair, labels }: { pair: ConfidencePair; labels: Label
   );
 }
 
+/**
+ * Cards a page hides, keyed by page. The figures stay recorded and still feed
+ * the panels below; only their card comes off the row.
+ */
+export const HIDDEN_CARDS: Record<string, string[]> = {
+  'ai-startup-lab': ['satisfaction_team', 'satisfaction'],
+  'ai-startup-lab-2026': ['satisfaction_team', 'satisfaction'],
+};
+
+/**
+ * Breakdowns a page shows that no sheet records yet, drawn as a bar panel.
+ *
+ * SAMPLE DATA: the AI Startup programme's country split below is a placeholder
+ * the R&I team asked for on 2026-12-07 until the Data Summary Sheet carries the
+ * real one. Replace it with a recorded `country` breakdown once it does.
+ */
+const EXTRA_PANELS: Record<
+  string,
+  Array<{ title: string; subtitle: string; sample?: boolean; rows: Array<{ name: string; value: number }> }>
+> = {
+  'ai-startup-lab': [
+    {
+      title: 'AI Startup program participants by country',
+      subtitle: '29 participants across five countries',
+      sample: true,
+      rows: [
+        { name: 'Ghana', value: 12 },
+        { name: 'Nigeria', value: 7 },
+        { name: 'Senegal', value: 4 },
+        { name: 'Togo', value: 3 },
+        { name: 'France', value: 3 },
+      ],
+    },
+  ],
+};
+
+function ExtraPanels({ pageKey }: { pageKey: string | undefined }) {
+  const panels = EXTRA_PANELS[pageKey ?? ''] ?? [];
+  return (
+    <>
+      {panels.map((panel) => {
+        const total = panel.rows.reduce((s, r) => s + r.value, 0);
+        return (
+          <Panel
+            key={panel.title}
+            title={panel.title}
+            subtitle={panel.sample ? `${panel.subtitle} · sample figures, to be replaced from the sheet` : panel.subtitle}
+          >
+            <BarList
+              unit="count"
+              rows={panel.rows.map((r, i) => ({
+                name: r.name,
+                value: r.value,
+                share: total ? r.value / total : null,
+                slot: i,
+              }))}
+            />
+          </Panel>
+        );
+      })}
+    </>
+  );
+}
+
+type ExtraCard = {
+  label: string;
+  /** Icon lookup key for the tile. */
+  icon: string;
+  value: number;
+  split?: Array<{ label: string; value: number }>;
+};
+
+/**
+ * Cards for figures the programme has but no sheet records, given by the R&I
+ * team on 2026-12-07. The AI Startup Lab's 1,029 people trained is EIT's 1,000
+ * and the AI Startup programme's 29; that total is what reaches the Overview.
+ */
+const AI_STARTUP_2026_CARDS: ExtraCard[] = [
+  { label: 'EIT', icon: 'eit', value: 1000 },
+  {
+    label: 'AI Startup program',
+    icon: 'ai_startup',
+    value: 29,
+    split: [
+      { label: 'Male', value: 14 },
+      { label: 'Female', value: 15 },
+    ],
+  },
+];
+
+// The figures are for 2026, so they show on the programme page and its 2026
+// page, not on 2027 or 2028.
+const EXTRA_CARDS: Record<string, ExtraCard[]> = {
+  'ai-startup-lab': AI_STARTUP_2026_CARDS,
+  'ai-startup-lab-2026': AI_STARTUP_2026_CARDS,
+};
+
+function StaticCard({ card, slot }: { card: ExtraCard; slot: number }) {
+  const colour = tileColour(slot);
+  return (
+    <div className="flex flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+      <div aria-hidden="true" className="h-1.5 w-full" style={{ backgroundColor: colour }} />
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <span className="min-h-[2rem] text-label-caps uppercase leading-tight text-on-surface-muted">{card.label}</span>
+          <TileIcon metricKey={card.icon} colour={colour} size="sm" />
+        </div>
+        <span className="text-[24px] font-bold leading-none tracking-tight text-on-surface">
+          {formatValue(card.value, 'count')}
+        </span>
+        {card.split ? (
+          <span className="mt-auto flex flex-wrap gap-1.5 pt-1">
+            {card.split.map((p) => (
+              <span
+                key={p.label}
+                className="inline-flex items-baseline gap-1 rounded-full px-2 py-0.5 text-[11px] leading-tight"
+                style={{ backgroundColor: `${colour}1a` }}
+              >
+                <span className="font-semibold uppercase tracking-wide text-on-surface-muted">{p.label}</span>
+                <span className="font-semibold text-on-surface">{formatValue(p.value, 'count')}</span>
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function MetricCard({
   metric,
+  slot,
   labels,
   selected,
   hasDetail,
   onSelect,
+  note,
+  showLink = true,
 }: {
   metric: MetricSummary;
+  /** Position in the row, which picks the card's colour. Decoration only. */
+  slot: number;
   labels: LabelIndex;
   selected: boolean;
   hasDetail: boolean;
+  /** Whether to write "View breakdown →" under a card that has one. */
+  showLink?: boolean;
   onSelect: () => void;
+  /** A small line under the figure, e.g. the parts it is made of. */
+  note?: ReactNode;
 }) {
+  const colour = tileColour(slot);
   const derived = metric.basis === 'derived_from_breakdown';
   // On a roll-up the figure is several programmes added together, and saying so
   // is the difference between "Venture Support supported 620 businesses" and a
@@ -367,22 +529,20 @@ function MetricCard({
       role="tab"
       aria-selected={selected}
       title={hasDetail ? `Show how ${metric.label} breaks down` : 'Only an overall figure is recorded'}
-      className={`flex flex-col gap-2 rounded-lg border p-4 text-left transition hover:border-outline ${
-        selected
-          ? 'border-primary bg-primary-container shadow-[inset_0_3px_0_0] shadow-primary'
-          : 'border-outline-variant bg-surface-container-lowest'
-      }`}
+      className="flex flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
     >
-      <span className="min-h-[2rem] text-label-caps uppercase leading-tight text-on-surface-muted">
-        {metric.label}
+      <span aria-hidden="true" className="h-1.5 w-full shrink-0" style={{ backgroundColor: colour }} />
+      <span className="flex flex-1 flex-col gap-2 p-4">
+      <span className="flex items-start justify-between gap-2">
+        <span className="min-h-[2rem] text-label-caps uppercase leading-tight text-on-surface-muted">
+          {metric.label}
+        </span>
+        <TileIcon metricKey={metric.key} category={metric.category} colour={colour} size="sm" />
       </span>
-      <span
-        className={`text-[22px] font-semibold leading-none tracking-tight ${
-          selected ? 'text-on-primary-container' : 'text-on-surface'
-        }`}
-      >
+      <span className="text-[24px] font-bold leading-none tracking-tight text-on-surface">
         {metric.total === null ? '—' : formatValue(metric.total, metric)}
       </span>
+      {note}
       <span className="text-xs leading-snug text-on-surface-muted">
         {rolledUp ? (
           <span
@@ -394,9 +554,12 @@ function MetricCard({
           >
             {metric.programCount} programmes
           </span>
-        ) : hasDetail ? (
-          selected ? 'Showing' : 'View breakdown'
+        ) : hasDetail && !selected && showLink ? (
+          <span className="font-medium" style={{ color: colour }}>
+            View breakdown →
+          </span>
         ) : null}
+      </span>
       </span>
     </button>
   );
@@ -413,7 +576,7 @@ function MetricDetail({
   year: number | undefined;
   pageKey: string | undefined;
 }) {
-  const hasTrend = Boolean(metric.trend && metric.trend.rows.length > 0);
+  const hasTrend = showsTrend(metric, pageKey);
 
   // A breakdown along the dimension the trend already splits by shows the same
   // numbers with time collapsed out.

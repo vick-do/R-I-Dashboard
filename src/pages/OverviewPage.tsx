@@ -1,23 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   useCompare,
   useCompareGrouped,
-  useFunnel,
   useScorecard,
   useDimensions,
+  useProgramSummary,
 } from '../hooks/useData';
-import { errorMessage } from '../lib/api';
+import { errorMessage, type MetricSummary } from '../lib/api';
 import { formatValue, humanise } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { usePeriod } from '../lib/period';
-import { PageHeader } from '../components/layout/DashboardLayout';
-import { StatTile } from '../components/ui/StatTile';
+import { SERIES } from '../lib/chart';
+import { WarningIcon } from '../components/ui/Icons';
 import { Card, EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/Card';
 import { Panel } from '../components/ui/Panel';
 import { BarList } from '../components/charts/BarList';
 import { DonutChart } from '../components/charts/DonutChart';
 import { CompositionBar, CompositionLegend } from '../components/charts/CompositionBar';
-import { FunnelStages } from '../components/charts/FunnelStages';
 import { RecordFigureDialog } from '../components/entry/RecordFigureDialog';
 
 /**
@@ -43,77 +42,84 @@ export function OverviewPage() {
   const scorecard = useScorecard(year);
   const totals = scorecard.data?.totals ?? [];
 
-  const unrecorded = totals.filter((t) => t.value === null).length;
-  const reporting = Math.max(...totals.map((t) => t.programCount), 0);
-
   // The first four lead the row; the rest fill a second row of three, matching
   // the seven figures MEST reports rather than padding to a square grid.
   const lead = totals.slice(0, 4);
   const rest = totals.slice(4);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Impact Overview"
-        subtitle={
-          scorecard.isLoading
-            ? 'Loading recorded figures…'
-            : `Every figure is calculated from recorded data — ${reporting} programme${
-                reporting === 1 ? '' : 's'
-              } reporting${unrecorded ? `, ${unrecorded} of ${totals.length} figures not yet recorded` : ''}`
-        }
-        actions={
-          canEdit ? (
+    <div className="space-y-8">
+      {/* --------------------------------------------------------------- hero */}
+      <header
+        className="relative overflow-hidden rounded-2xl px-5 py-6 text-white shadow-sm sm:px-8 sm:py-8"
+        style={{ background: `linear-gradient(120deg, ${BRAND} 0%, #0a6f7e 55%, #084f5a 100%)` }}
+      >
+        {/* Two soft rings, decoration only. */}
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full border-[28px] border-white/10" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-32 h-48 w-48 rounded-full border-[20px] border-white/5" />
+
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">Impact Overview</h1>
+          {canEdit ? (
             <button
               type="button"
               onClick={() => setRecording('')}
-              className="rounded-md bg-primary px-4 py-2 text-body-text font-semibold text-on-primary transition hover:bg-primary-hover"
+              className="no-print rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#0a6f7e] shadow-sm transition hover:bg-white/90"
             >
               Record a figure
             </button>
-          ) : null
-        }
-      />
-
-      {/* ---------------------------------------------------------- scorecard */}
-      {scorecard.isError ? (
-        <Card>
-          <ErrorState message={errorMessage(scorecard.error)} onRetry={() => void scorecard.refetch()} />
-        </Card>
-      ) : scorecard.isLoading ? (
-        <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 7 }).map((_, i) => (
-            <Skeleton key={i} className="h-[148px]" />
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-card-gap">
-          <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
-            {lead.map((total) => (
-              <HeadlineTile key={total.key} total={total} canEdit={canEdit} onRecord={setRecording} />
-            ))}
-          </div>
-          {rest.length > 0 ? (
-            <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-3">
-              {rest.map((total) => (
-                <HeadlineTile key={total.key} total={total} canEdit={canEdit} onRecord={setRecording} />
-              ))}
-            </div>
           ) : null}
         </div>
-      )}
+      </header>
 
-      {/* ------------------------------------------------ contribution + funnel */}
-      <div className="grid grid-cols-1 items-start gap-card-gap lg:grid-cols-3">
-        <TrainedByProgramme year={year} className="lg:col-span-2" />
-        <TrainingFunnel year={year} />
-      </div>
+      {/* ---------------------------------------------------------- scorecard */}
+      <section className="space-y-3">
+        {scorecard.isError ? (
+          <Card>
+            <ErrorState message={errorMessage(scorecard.error)} onRetry={() => void scorecard.refetch()} />
+          </Card>
+        ) : scorecard.isLoading ? (
+          <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <Skeleton key={i} className="h-[156px]" />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-card-gap">
+            <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
+              {lead.map((total, i) => (
+                <HeadlineTile key={total.key} total={total} slot={i} canEdit={canEdit} onRecord={setRecording} />
+              ))}
+            </div>
+            {rest.length > 0 ? (
+              <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-3">
+                {rest.map((total, i) => (
+                  <HeadlineTile
+                    key={total.key}
+                    total={total}
+                    slot={lead.length + i}
+                    canEdit={canEdit}
+                    onRecord={setRecording}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </section>
 
       {/* -------------------------------------------------------- composition */}
-      <div className="grid grid-cols-1 items-start gap-card-gap lg:grid-cols-2">
-        <LearnersByHub year={year} />
-        <LearnersByGender year={year} />
-      </div>
+      {/* Gender leads every breakdown on the dashboard. */}
+      <LearnersByGender year={year} />
+
+      {/* ---------------------------------------------------------- contribution */}
+      <section className="space-y-3">
+        <SectionHeading eyebrow="Reach" title="Where they trained" />
+        <div className="grid grid-cols-1 gap-card-gap xl:grid-cols-2">
+          <TrainedByProgramme year={year} className="h-full" />
+          <GrowByProgramme year={year} />
+        </div>
+      </section>
 
       <RecordFigureDialog
         open={recording !== null}
@@ -124,32 +130,144 @@ export function OverviewPage() {
   );
 }
 
+/** The dashboard's teal, for the section headings' accent bar. */
+const BRAND = SERIES[0];
+
+function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span aria-hidden="true" className="h-8 w-1 rounded-full" style={{ backgroundColor: BRAND }} />
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-on-surface-muted">{eyebrow}</p>
+        <h2 className="text-lg font-bold leading-tight text-on-surface">{title}</h2>
+      </div>
+    </div>
+  );
+}
+
+/** One icon per headline figure, drawn as 24×24 strokes. */
+const TILE_ICONS: Record<string, ReactNode> = {
+  learners_total: (
+    <>
+      <path d="M22 10 12 5 2 10l10 5 10-5Z" />
+      <path d="M6 12v5c3 2 9 2 12 0v-5" />
+    </>
+  ),
+  enterprises_total: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" />
+    </>
+  ),
+  jobs_created: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+    </>
+  ),
+  edtech_learners_impacted: (
+    <>
+      <path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2Z" />
+      <path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8Z" />
+    </>
+  ),
+  amount_invested: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2" />
+    </>
+  ),
+  edtech_advocacy: (
+    <>
+      <path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+    </>
+  ),
+  impressions: (
+    <>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+};
+
+const FALLBACK_ICON = <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />;
+
+/**
+ * A headline figure, in the same coloured-strip style as the programme pages'
+ * tiles, with an icon to make the row scannable. The colour is decoration keyed
+ * to the tile's place in the row, not an encoding.
+ */
 function HeadlineTile({
   total,
+  slot,
   canEdit,
   onRecord,
 }: {
   total: NonNullable<ReturnType<typeof useScorecard>['data']>['totals'][number];
+  slot: number;
   canEdit: boolean;
   onRecord: (metricKey: string) => void;
 }) {
+  const colour = SERIES[slot % SERIES.length];
+  const missing = total.value === null || total.basis === 'no_data';
+  const warning = definitionWarning(total.description);
+
   return (
-    <StatTile
-      label={total.label}
-      value={total.value}
-      unit={total}
-      basis={total.basis}
-      delta={total.delta}
-      series={total.series}
-      description={total.description}
-      warning={definitionWarning(total.description)}
-      detail={
-        total.basis === 'partly_derived'
-          ? `${total.programCount} programme${total.programCount === 1 ? '' : 's'} · partly summed`
-          : `Across ${total.programCount} programme${total.programCount === 1 ? '' : 's'}`
-      }
-      onRecord={canEdit ? () => onRecord(total.key) : undefined}
-    />
+    <div
+      className={`group flex h-full flex-col overflow-hidden rounded-xl border bg-surface-container-lowest shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+        missing ? 'border-dashed border-outline' : 'border-outline-variant'
+      }`}
+      title={total.description ?? undefined}
+    >
+      <div aria-hidden="true" className="h-1.5 w-full" style={{ backgroundColor: colour }} />
+      <div className="flex flex-1 flex-col p-card-padding">
+        <div className="flex items-start justify-between gap-3">
+          <span className="min-h-[2rem] text-label-caps uppercase text-on-surface-muted">{total.label}</span>
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${colour}1f`, color: colour }}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              {TILE_ICONS[total.key] ?? FALLBACK_ICON}
+            </svg>
+          </span>
+        </div>
+
+        <span
+          className={`mt-2 text-[28px] font-bold leading-tight tracking-tight ${missing ? 'text-on-surface-muted' : 'text-on-surface'}`}
+          aria-label={missing ? 'Not yet recorded' : undefined}
+        >
+          {missing ? '—' : formatValue(total.value, total)}
+        </span>
+
+        <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-secondary-text">
+          {warning ? (
+            <span className="flex items-center gap-1.5 text-status-serious">
+              <WarningIcon className="h-3.5 w-3.5 shrink-0" />
+              {warning}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-on-surface-variant">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: colour }} />
+              {missing
+                ? 'Not yet recorded'
+                : `Across ${total.programCount} programme${total.programCount === 1 ? '' : 's'}`}
+            </span>
+          )}
+          {missing && canEdit ? (
+            <button
+              type="button"
+              onClick={() => onRecord(total.key)}
+              className="shrink-0 font-medium text-primary transition hover:text-primary-hover hover:underline"
+            >
+              Add
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -219,109 +337,6 @@ function TrainedByProgramme({ year, className }: { year: number | undefined; cla
   );
 }
 
-function TrainingFunnel({ year }: { year: number | undefined }) {
-  const funnel = useFunnel(year);
-
-  if (funnel.isLoading) {
-    return (
-      <Card>
-        <Spinner label="Loading funnel" />
-      </Card>
-    );
-  }
-  if (funnel.isError) {
-    return (
-      <Card>
-        <ErrorState message={errorMessage(funnel.error)} onRetry={() => void funnel.refetch()} />
-      </Card>
-    );
-  }
-
-  const stages = funnel.data ?? [];
-  if (stages.length === 0) return null;
-
-  return (
-    <Panel
-      title="Training funnel"
-      table={{
-        columns: [
-          { key: 'stage', label: 'Stage' },
-          { key: 'value', label: 'People', align: 'right' },
-          { key: 'conversion', label: 'Conversion', align: 'right' },
-        ],
-        rows: stages.map((s) => ({
-          stage: s.label,
-          value: s.value === null ? 'Not recorded' : formatValue(s.value, s),
-          conversion: s.conversion === null ? '—' : `${(s.conversion * 100).toFixed(1)}%`,
-        })),
-      }}
-    >
-      <div className="pt-2">
-        <FunnelStages stages={stages} />
-      </div>    </Panel>
-  );
-}
-
-/** Where one programme's training happened. Pinned to the hub signature. */
-function LearnersByHub({ year }: { year: number | undefined }) {
-  const grouped = useCompareGrouped('learners_total', 'hub', year);
-  const { data: dimensions = [] } = useDimensions();
-
-  const hubLabels = useMemo(() => {
-    const hub = dimensions.find((d) => d.name === 'hub');
-    return new Map((hub?.values ?? []).map((v) => [v.value, v.label]));
-  }, [dimensions]);
-
-  if (grouped.isLoading) {
-    return (
-      <Card>
-        <Spinner label="Loading hub breakdown" />
-      </Card>
-    );
-  }
-  if (grouped.isError) {
-    return (
-      <Card>
-        <ErrorState message={errorMessage(grouped.error)} onRetry={() => void grouped.refetch()} />
-      </Card>
-    );
-  }
-
-  // Only programmes that actually recorded a hub breakdown come back.
-  const programme = grouped.data?.rows[0];
-  if (!programme) {
-    return (
-      <Panel title="Learners by hub">
-        <EmptyState
-          title="Nothing recorded by hub"
-          hint="Record learners against a hub to see where training happens."
-        />
-      </Panel>
-    );
-  }
-
-  const rows = programme.segments.map((segment) => ({
-    name: hubLabels.get(segment.value) ?? humanise(segment.value),
-    value: segment.amount,
-  }));
-
-  return (
-    <Panel
-      title={`Learners by hub — ${programme.name}`}
-      table={{
-        columns: [
-          { key: 'name', label: 'Hub' },
-          { key: 'value', label: 'Learners', align: 'right' },
-        ],
-        rows: rows.map((r) => ({ name: r.name, value: formatValue(r.value) })),
-      }}
-    >
-      {/* No share printed here, so the track reads as the largest hub. */}
-      <BarList rows={rows} scale="max" />
-    </Panel>
-  );
-}
-
 function LearnersByGender({ year }: { year: number | undefined }) {
   const grouped = useCompareGrouped('learners_total', 'gender', year);
   const { data: dimensions = [] } = useDimensions();
@@ -365,7 +380,7 @@ function LearnersByGender({ year }: { year: number | undefined }) {
 
   if (rows.length === 0) {
     return (
-      <Panel title="Learners by gender">
+      <Panel title="Gender of people trained">
         <EmptyState
           title="Nothing recorded by gender"
           hint="Record learners against a gender to see the split here."
@@ -378,7 +393,7 @@ function LearnersByGender({ year }: { year: number | undefined }) {
 
   return (
     <Panel
-      title="Learners by gender"
+      title="Gender of people trained"
       action={present.length > 1 ? <CompositionLegend legend={present} /> : undefined}
       table={{
         columns: [
@@ -399,6 +414,67 @@ function LearnersByGender({ year }: { year: number | undefined }) {
       }}
     >
       <CompositionBar legend={present} rows={rows} />
+    </Panel>
+  );
+}
+
+/* ------------------------------------------------------------- GROW programmes */
+
+const GROW_PAGE_KEY = 'digital-skills-grow';
+
+/**
+ * GROW's two programmes, as the Grow tab of the Data Summary Sheet names them:
+ * Accra runs Web Development; Whizzy Academy and Women's Haven Africa run
+ * Digital Marketing.
+ *
+ * Learners come from the track breakdown GROW records.
+ */
+const GROW_PROGRAMMES = [
+  { key: 'web-development', label: 'Web Development' },
+  { key: 'digital-marketing', label: 'Digital Marketing' },
+];
+
+/** One single-dimension breakdown of a metric, keyed by its value. */
+function oneWay(metric: MetricSummary | undefined, dimension: string): Map<string, number> {
+  const breakdown = metric?.breakdowns.find((b) => b.dimensions.length === 1 && b.dimensions[0] === dimension);
+  return new Map((breakdown?.rows ?? []).map((r) => [r.dimensions[dimension], r.value]));
+}
+
+function GrowByProgramme({ year }: { year: number | undefined }) {
+  const summary = useProgramSummary(GROW_PAGE_KEY, year);
+
+  if (summary.isLoading) {
+    return (
+      <Panel title="GROW learners by programme">
+        <Skeleton className="h-40" />
+      </Panel>
+    );
+  }
+  if (summary.isError || !summary.data) return null;
+
+  const metrics = new Map(summary.data.metrics.map((m) => [m.key, m]));
+  const learners = metrics.get('learners_total');
+  const byTrack = oneWay(learners, 'track');
+  if (byTrack.size === 0) return null;
+
+  const rows = GROW_PROGRAMMES.map((p) => ({ name: p.label, learners: byTrack.get(p.key) ?? 0 }));
+
+  // GROW's total counts the 2026 extension-phase cohort (Digital Marketing at
+  // Plugin and Whizzy), which the track breakdown does not; show it as its own
+  // line so the rows add up to the headline.
+  const total = learners?.total ?? 0;
+  const extension = total - rows.reduce((s, r) => s + r.learners, 0);
+  if (extension > 0) rows.push({ name: 'Digital Marketing — 2026 extension', learners: extension });
+
+  return (
+    <Panel
+      title="GROW learners by programme"
+      subtitle={`${formatValue(total, 'count')} learners across web development and digital marketing`}
+    >
+      <BarList
+        unit="count"
+        rows={rows.map((r, i) => ({ name: r.name, value: r.learners, share: total ? r.learners / total : null, slot: i }))}
+      />
     </Panel>
   );
 }

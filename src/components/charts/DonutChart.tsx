@@ -13,6 +13,8 @@ export type DonutSlice = {
    * its rank inside one chart.
    */
   slot?: number;
+  /** An explicit colour, overriding the slot, for a ring that must match colours set elsewhere. */
+  color?: string;
 };
 
 /**
@@ -73,7 +75,7 @@ export function DonutChart({
     const arc = {
       ...slice,
       share,
-      color: seriesColor(slice.slot ?? index),
+      color: slice.color ?? seriesColor(slice.slot ?? index),
       dash,
       offset: -cursor,
     };
