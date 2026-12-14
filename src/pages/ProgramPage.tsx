@@ -214,7 +214,7 @@ export function ProgramPage() {
                   labels={labels}
                   selected={metric.key === selectedKey}
                   hasDetail={detailCount(metric, pageKey) > 0}
-                  showLink={!pageKey?.startsWith('ai-startup-lab')}
+                  showLink={!NO_BREAKDOWN_LINK.some((prefix) => pageKey?.startsWith(prefix))}
                   onSelect={() => setSelectedKey(metric.key)}
                 />
               ))}
@@ -258,6 +258,13 @@ export function ProgramPage() {
     </div>
   );
 }
+
+/**
+ * Pages whose cards carry no "View breakdown →" line: the AI Startup pages,
+ * and Ecosystem with everything under it (R&I feedback, 2026-12-14). A card
+ * still opens its breakdown when clicked; only the prompt is gone.
+ */
+const NO_BREAKDOWN_LINK = ['ai-startup-lab', 'ecosystem'];
 
 /** "Over time" charts a page leaves out, keyed by page then metric. */
 const HIDDEN_TRENDS: Record<string, string[]> = {
