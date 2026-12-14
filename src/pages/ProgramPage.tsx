@@ -230,7 +230,7 @@ export function ProgramPage() {
 
           {confidence ? <ConfidencePanel pair={confidence} labels={labels} /> : null}
 
-          {selected ? (
+          {selected && !cardsOnly(pageKey) ? (
             <MetricDetail metric={selected} labels={labels} year={year} pageKey={pageKey} curated={Boolean(curated)} />
           ) : null}
         </>
@@ -272,16 +272,21 @@ const HIDDEN_TRENDS: Record<string, string[]> = {
   'ai-startup-lab-2026': ['satisfaction_general'],
 };
 
-/** Pages with no "over time" charts at all (R&I feedback, 2026-12-14). */
-const NO_TRENDS = ['ecosystem'];
+/**
+ * Pages that show their cards and nothing beneath them: no breakdowns, no
+ * over-time or by-year charts (R&I feedback, 2026-12-14). The EdTech Mondays
+ * channel and platform detail lives on its own page.
+ */
+const CARDS_ONLY = ['ecosystem'];
+const cardsOnly = (pageKey: string | undefined) => CARDS_ONLY.some((prefix) => pageKey?.startsWith(prefix));
 
 function showsTrend(metric: MetricSummary, pageKey: string | undefined) {
-  if (NO_TRENDS.some((prefix) => pageKey?.startsWith(prefix))) return false;
   if ((HIDDEN_TRENDS[pageKey ?? ''] ?? []).includes(metric.key)) return false;
   return Boolean(metric.trend && metric.trend.rows.length > 0);
 }
 
 function detailCount(metric: MetricSummary, pageKey?: string) {
+  if (cardsOnly(pageKey)) return 0;
   return metric.breakdowns.length + (showsTrend(metric, pageKey) ? 1 : 0);
 }
 
