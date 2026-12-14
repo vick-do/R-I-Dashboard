@@ -386,9 +386,15 @@ function ConfidencePanel({ pair, labels }: { pair: ConfidencePair; labels: Label
  * Cards a page hides, keyed by page. The figures stay recorded and still feed
  * the panels below; only their card comes off the row.
  */
+// General satisfaction came off the AI Startup pages on 2026-12-14 (R&I
+// feedback), leaving its headcount cards.
+const AI_STARTUP_HIDDEN = ['satisfaction_general', 'satisfaction_team', 'satisfaction'];
+
 export const HIDDEN_CARDS: Record<string, string[]> = {
-  'ai-startup-lab': ['satisfaction_team', 'satisfaction'],
-  'ai-startup-lab-2026': ['satisfaction_team', 'satisfaction'],
+  'ai-startup-lab': AI_STARTUP_HIDDEN,
+  'ai-startup-lab-2026': AI_STARTUP_HIDDEN,
+  'ai-startup-lab-2027': AI_STARTUP_HIDDEN,
+  'ai-startup-lab-2028': AI_STARTUP_HIDDEN,
 };
 
 /**
