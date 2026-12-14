@@ -4,9 +4,8 @@ import {
   useCompareGrouped,
   useScorecard,
   useDimensions,
-  useProgramSummary,
 } from '../hooks/useData';
-import { errorMessage, type MetricSummary } from '../lib/api';
+import { errorMessage } from '../lib/api';
 import { formatValue, humanise } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { usePeriod } from '../lib/period';
@@ -48,10 +47,10 @@ export function OverviewPage() {
   const rest = totals.slice(4);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* --------------------------------------------------------------- hero */}
       <header
-        className="relative overflow-hidden rounded-2xl px-5 py-6 text-white shadow-sm sm:px-8 sm:py-8"
+        className="relative overflow-hidden rounded-2xl px-5 py-4 text-white shadow-sm sm:px-6 sm:py-5"
         style={{ background: `linear-gradient(120deg, ${BRAND} 0%, #0a6f7e 55%, #084f5a 100%)` }}
       >
         {/* Two soft rings, decoration only. */}
@@ -59,7 +58,7 @@ export function OverviewPage() {
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-32 h-48 w-48 rounded-full border-[20px] border-white/5" />
 
         <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">Impact Overview</h1>
+          <h1 className="text-xl font-extrabold leading-tight tracking-tight sm:text-2xl">Impact Overview</h1>
           {canEdit ? (
             <button
               type="button"
@@ -81,7 +80,7 @@ export function OverviewPage() {
         ) : scorecard.isLoading ? (
           <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 7 }).map((_, i) => (
-              <Skeleton key={i} className="h-[156px]" />
+              <Skeleton key={i} className="h-[112px]" />
             ))}
           </div>
         ) : (
@@ -92,7 +91,7 @@ export function OverviewPage() {
               ))}
             </div>
             {rest.length > 0 ? (
-              <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-card-gap sm:grid-cols-2 xl:grid-cols-4">
                 {rest.map((total, i) => (
                   <HeadlineTile
                     key={total.key}
@@ -117,7 +116,7 @@ export function OverviewPage() {
         <SectionHeading eyebrow="Reach" title="Where they trained" />
         <div className="grid grid-cols-1 gap-card-gap xl:grid-cols-2">
           <TrainedByProgramme year={year} className="h-full" />
-          <GrowByProgramme year={year} />
+          <TrainedByProfession year={year} />
         </div>
       </section>
 
@@ -220,29 +219,29 @@ function HeadlineTile({
       }`}
       title={total.description ?? undefined}
     >
-      <div aria-hidden="true" className="h-1.5 w-full" style={{ backgroundColor: colour }} />
-      <div className="flex flex-1 flex-col p-card-padding">
+      <div aria-hidden="true" className="h-1 w-full" style={{ backgroundColor: colour }} />
+      <div className="flex flex-1 flex-col px-4 py-3">
         <div className="flex items-start justify-between gap-3">
-          <span className="min-h-[2rem] text-label-caps uppercase text-on-surface-muted">{total.label}</span>
+          <span className="text-[11px] font-semibold uppercase leading-snug tracking-wide text-on-surface-muted">{total.label}</span>
           <span
             aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
             style={{ backgroundColor: `${colour}1f`, color: colour }}
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               {TILE_ICONS[total.key] ?? FALLBACK_ICON}
             </svg>
           </span>
         </div>
 
         <span
-          className={`mt-2 text-[28px] font-bold leading-tight tracking-tight ${missing ? 'text-on-surface-muted' : 'text-on-surface'}`}
+          className={`mt-1 text-[22px] font-bold leading-tight tracking-tight ${missing ? 'text-on-surface-muted' : 'text-on-surface'}`}
           aria-label={missing ? 'Not yet recorded' : undefined}
         >
           {missing ? '—' : formatValue(total.value, total)}
         </span>
 
-        <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-secondary-text">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-xs">
           {warning ? (
             <span className="flex items-center gap-1.5 text-status-serious">
               <WarningIcon className="h-3.5 w-3.5 shrink-0" />
@@ -337,6 +336,16 @@ function TrainedByProgramme({ year, className }: { year: number | undefined; cla
   );
 }
 
+/**
+ * The AI Startup Program's 1,000 with no gender recorded are EIT's trainees,
+ * whose roster states none (R&I team, 2026-12-14). They are stored as
+ * undisclosed, which is true, and named EIT here so the bar says who they are.
+ * Every other programme's undisclosed learners keep the catalog's label.
+ */
+const EIT_LABEL = 'EIT';
+const UNDISCLOSED = 'undisclosed';
+const isEit = (pageKey: string | null, value: string) => pageKey === 'ai-startup-lab' && value === 'undisclosed';
+
 function LearnersByGender({ year }: { year: number | undefined }) {
   const grouped = useCompareGrouped('learners_total', 'gender', year);
   const { data: dimensions = [] } = useDimensions();
@@ -350,8 +359,18 @@ function LearnersByGender({ year }: { year: number | undefined }) {
   // colour across every programme even when one records more men than women.
   const legendOrder = useMemo(() => {
     const gender = dimensions.find((d) => d.name === 'gender');
-    return [...(gender?.values ?? [])].sort((a, b) => a.order - b.order).map((v) => v.label);
+    const ordered = [...(gender?.values ?? [])].sort((a, b) => a.order - b.order);
+    // Undisclosed goes last, after EIT: it is kept out of the legend (below),
+    // and a colour is read off its place in this list, so anything after it
+    // would show one colour in the legend and another in the bar.
+    return [
+      ...ordered.filter((v) => v.value !== UNDISCLOSED).map((v) => v.label),
+      EIT_LABEL,
+      ...ordered.filter((v) => v.value === UNDISCLOSED).map((v) => v.label),
+    ];
   }, [dimensions]);
+
+  const undisclosedLabel = genderLabels.get(UNDISCLOSED);
 
   if (grouped.isLoading) {
     return (
@@ -372,7 +391,7 @@ function LearnersByGender({ year }: { year: number | undefined }) {
     name: row.name,
     total: row.total,
     segments: row.segments.map((s) => ({
-      label: genderLabels.get(s.value) ?? humanise(s.value),
+      label: isEit(row.pageKey, s.value) ? EIT_LABEL : genderLabels.get(s.value) ?? humanise(s.value),
       value: s.amount,
       share: s.share,
     })),
@@ -394,7 +413,14 @@ function LearnersByGender({ year }: { year: number | undefined }) {
   return (
     <Panel
       title="Gender of people trained"
-      action={present.length > 1 ? <CompositionLegend legend={present} /> : undefined}
+      action={
+        present.length > 1 ? (
+          // Without "not disclosed": Pre-MEST's three are a sliver of one bar,
+          // and an entry for them read as a category of its own. They stay
+          // in the bars and the table, so every row still adds up.
+          <CompositionLegend legend={present.filter((label) => label !== undisclosedLabel)} />
+        ) : undefined
+      }
       table={{
         columns: [
           { key: 'name', label: 'Programme' },
@@ -418,62 +444,80 @@ function LearnersByGender({ year }: { year: number | undefined }) {
   );
 }
 
-/* ------------------------------------------------------------- GROW programmes */
-
-const GROW_PAGE_KEY = 'digital-skills-grow';
+/* --------------------------------------------------------- by profession */
 
 /**
- * GROW's two programmes, as the Grow tab of the Data Summary Sheet names them:
- * Accra runs Web Development; Whizzy Academy and Women's Haven Africa run
- * Digital Marketing.
+ * Everyone trained, by what they trained in, across every training programme.
  *
- * Learners come from the track breakdown GROW records.
+ * Each programme's split is built on the server and topped up to its own
+ * figure, so the rows add up to the "Total number of people trained" tile:
+ * GROW and Pre-MEST are read off their tracks, Web3, Hospitality and DIGILOGIC
+ * train in one profession each, and the AI Startup Program records EIT and
+ * its own cohort separately. Anything a programme's split leaves out is
+ * "Not recorded" rather than dropped.
  */
-const GROW_PROGRAMMES = [
-  { key: 'web-development', label: 'Web Development' },
-  { key: 'digital-marketing', label: 'Digital Marketing' },
-];
+function TrainedByProfession({ year }: { year: number | undefined }) {
+  const grouped = useCompareGrouped('learners_total', 'profession', year);
+  const { data: dimensions = [] } = useDimensions();
 
-/** One single-dimension breakdown of a metric, keyed by its value. */
-function oneWay(metric: MetricSummary | undefined, dimension: string): Map<string, number> {
-  const breakdown = metric?.breakdowns.find((b) => b.dimensions.length === 1 && b.dimensions[0] === dimension);
-  return new Map((breakdown?.rows ?? []).map((r) => [r.dimensions[dimension], r.value]));
-}
+  const professions = useMemo(() => dimensions.find((d) => d.name === 'profession'), [dimensions]);
 
-function GrowByProgramme({ year }: { year: number | undefined }) {
-  const summary = useProgramSummary(GROW_PAGE_KEY, year);
-
-  if (summary.isLoading) {
+  if (grouped.isLoading) {
     return (
-      <Panel title="GROW learners by programme">
+      <Panel title="People trained by profession">
         <Skeleton className="h-40" />
       </Panel>
     );
   }
-  if (summary.isError || !summary.data) return null;
+  if (grouped.isError) {
+    return (
+      <Card>
+        <ErrorState message={errorMessage(grouped.error)} onRetry={() => void grouped.refetch()} />
+      </Card>
+    );
+  }
 
-  const metrics = new Map(summary.data.metrics.map((m) => [m.key, m]));
-  const learners = metrics.get('learners_total');
-  const byTrack = oneWay(learners, 'track');
-  if (byTrack.size === 0) return null;
+  const totals = new Map<string, number>();
+  for (const row of grouped.data?.rows ?? []) {
+    for (const s of row.segments) totals.set(s.value, (totals.get(s.value) ?? 0) + s.amount);
+  }
+  if (totals.size === 0) return null;
 
-  const rows = GROW_PROGRAMMES.map((p) => ({ name: p.label, learners: byTrack.get(p.key) ?? 0 }));
+  const valueOf = (value: string) => professions?.values.find((v) => v.value === value);
+  const total = [...totals.values()].reduce((sum, v) => sum + v, 0);
 
-  // GROW's total counts the 2026 extension-phase cohort (Digital Marketing at
-  // Plugin and Whizzy), which the track breakdown does not; show it as its own
-  // line so the rows add up to the headline.
-  const total = learners?.total ?? 0;
-  const extension = total - rows.reduce((s, r) => s + r.learners, 0);
-  if (extension > 0) rows.push({ name: 'Digital Marketing — 2026 extension', learners: extension });
+  // Largest first; "Not recorded" always last, whatever its size.
+  const rows = [...totals.entries()]
+    .map(([value, amount]) => ({ value, name: valueOf(value)?.label ?? humanise(value), amount }))
+    .sort((a, b) => (a.value === 'unknown' ? 1 : 0) - (b.value === 'unknown' ? 1 : 0) || b.amount - a.amount);
 
   return (
     <Panel
-      title="GROW learners by programme"
-      subtitle={`${formatValue(total, 'count')} learners across web development and digital marketing`}
+      title="People trained by profession"
+      subtitle={`${year ?? 'All time'} · ${formatValue(total, 'count')} total`}
+      table={{
+        columns: [
+          { key: 'name', label: 'Profession' },
+          { key: 'value', label: 'People trained', align: 'right' },
+          { key: 'share', label: 'Share', align: 'right' },
+        ],
+        rows: rows.map((r) => ({
+          name: r.name,
+          value: formatValue(r.amount, 'count'),
+          share: total ? `${((r.amount / total) * 100).toFixed(1)}%` : '—',
+        })),
+      }}
     >
       <BarList
         unit="count"
-        rows={rows.map((r, i) => ({ name: r.name, value: r.learners, share: total ? r.learners / total : null, slot: i }))}
+        rows={rows.map((r) => ({
+          name: r.name,
+          value: r.amount,
+          share: total ? r.amount / total : null,
+          // Colour follows the profession, so it is the same hue wherever it
+          // appears; "Not recorded" is drawn muted, as a gap rather than a part.
+          slot: r.value === 'unknown' ? -1 : (valueOf(r.value)?.order ?? 1) - 1,
+        }))}
       />
     </Panel>
   );

@@ -21,7 +21,7 @@ export const FELLOWSHIP_PAGE_KEY = 'venture-support-edtech-fellowship';
 /** The figures across the top, biggest audience first. */
 const HEADLINE_KEYS = [
   'users_reached', 'edtech_learners_impacted', 'learners_outcomes', 'educators_trained',
-  'enterprises_total', 'institutions_reached', 'partnerships', 'employees_hired',
+  'enterprises_total', 'institutions_reached', 'partnerships', 'jobs_created',
   'monthly_revenue', 'educators_using_edtech',
 ];
 
@@ -682,7 +682,7 @@ function FellowTable({
 
 /** The figures below the cards, each one exact. */
 const SECONDARY_KEYS = [
-  'educators_using_edtech', 'partnerships', 'employees_hired', 'enterprises_total', 'monthly_revenue',
+  'educators_using_edtech', 'partnerships', 'jobs_created', 'enterprises_total', 'monthly_revenue',
 ];
 
 type FilterDef = {

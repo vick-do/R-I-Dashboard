@@ -265,6 +265,8 @@ export type ProgramSummary = {
     allowsManualEntry: boolean;
   };
   rolledUp: boolean;
+  /** The page names its own panels; the dashboard adds none beside them. */
+  curated?: boolean;
   availableYears: number[];
   metrics: MetricSummary[];
   /** Present only where a connected sheet is re-read as the page is opened. */

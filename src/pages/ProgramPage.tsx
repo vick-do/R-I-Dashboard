@@ -129,7 +129,7 @@ export function ProgramPage() {
     );
   }
 
-  const { program, rolledUp } = summary.data!;
+  const { program, rolledUp, curated } = summary.data!;
   const selected = carded.find((m) => m.key === selectedKey) ?? null;
   const canEdit = can('editor');
 
@@ -230,7 +230,9 @@ export function ProgramPage() {
 
           {confidence ? <ConfidencePanel pair={confidence} labels={labels} /> : null}
 
-          {selected ? <MetricDetail metric={selected} labels={labels} year={year} pageKey={pageKey} /> : null}
+          {selected ? (
+            <MetricDetail metric={selected} labels={labels} year={year} pageKey={pageKey} curated={Boolean(curated)} />
+          ) : null}
         </>
       )}
 
@@ -570,11 +572,14 @@ function MetricDetail({
   labels,
   year,
   pageKey,
+  curated = false,
 }: {
   metric: MetricSummary;
   labels: LabelIndex;
   year: number | undefined;
   pageKey: string | undefined;
+  /** The page names its panels, so no by-year chart is added beside them. */
+  curated?: boolean;
 }) {
   const hasTrend = showsTrend(metric, pageKey);
 
@@ -598,7 +603,7 @@ function MetricDetail({
   return (
     <section aria-label={`${metric.label} detail`} className="space-y-card-gap">
       {hasTrend ? <TrendPanel metric={metric} labels={labels} /> : null}
-      {!year ? <YearPanel metric={metric} pageKey={pageKey} /> : null}
+      {!year && !curated ? <YearPanel metric={metric} pageKey={pageKey} /> : null}
 
       {breakdowns.length > 0 ? (
         <div className={`grid grid-cols-1 items-start gap-card-gap ${breakdowns.length > 1 ? 'xl:grid-cols-2' : ''}`}>
